@@ -1,31 +1,40 @@
 import numpy as np
 
+CITIES = {
+    "CDMX": {"coord": [19.4326, -99.1332], "label": 0, "region": "América"},
+    "Brisbane": {"coord": [-27.4698, 153.0251], "label": 1, "region": "Australia"},
+}
+
 
 def sigmoid(z):
     z = np.clip(z, -500.0, 500.0)
     return 1.0 / (1.0 + np.exp(-z))
 
 
-def generate_gps_datasets(n_per_class: int = 150, seed: int = 42):
+def generate_gps_datasets(n_per_class: int = 150, spread_deg: float = 2.5, seed: int = 42):
     rng = np.random.default_rng(seed)
 
-    # Clase 0: América (latitudes ~ [-35, 55], longitudes ~ [-125, -45])
-    lat_america = rng.uniform(-35.0, 55.0, size=(n_per_class, 1))
-    lon_america = rng.uniform(-125.0, -45.0, size=(n_per_class, 1))
-    america = np.hstack([lat_america, lon_america])
+    cdmx_center = CITIES["CDMX"]["coord"]
+    brisbane_center = CITIES["Brisbane"]["coord"]
 
-    # Clase 1: Europa / Asia / África (latitudes ~ [-30, 60], longitudes ~ [-15, 135])
-    lat_eua = rng.uniform(-30.0, 60.0, size=(n_per_class, 1))
-    lon_eua = rng.uniform(-15.0, 135.0, size=(n_per_class, 1))
-    eua = np.hstack([lat_eua, lon_eua])
+    # Clase 0: 150 puntos alrededor de CDMX (América)
+    cdmx_pts = np.column_stack([
+        rng.normal(cdmx_center[0], spread_deg, size=n_per_class),
+        rng.normal(cdmx_center[1], spread_deg, size=n_per_class),
+    ])
 
-    X = np.vstack([america, eua]).astype(np.float64)
+    # Clase 1: 150 puntos alrededor de Brisbane (Australia)
+    brisbane_pts = np.column_stack([
+        rng.normal(brisbane_center[0], spread_deg, size=n_per_class),
+        rng.normal(brisbane_center[1], spread_deg, size=n_per_class),
+    ])
+
+    X = np.vstack([cdmx_pts, brisbane_pts]).astype(np.float64)
     y = np.vstack([
         np.zeros((n_per_class, 1)),
         np.ones((n_per_class, 1)),
     ]).astype(np.float64)
 
-    # Normalizar lat/lon para estabilidad numérica
     mean = X.mean(axis=0, keepdims=True)
     std = X.std(axis=0, keepdims=True) + 1e-8
     X_norm = (X - mean) / std
@@ -44,13 +53,11 @@ def train_numpy_mlp(X_norm, y, hidden_units: int = 12, lr: float = 0.05, epochs:
     b2 = np.zeros((1, 1))
 
     for _ in range(epochs):
-        # Forward
         z1 = X_norm @ W1 + b1
         a1 = np.tanh(z1)
         z2 = a1 @ W2 + b2
         y_hat = sigmoid(z2)
 
-        # Backpropagation (BCE + sigmoide)
         dz2 = (y_hat - y) / n_samples
         dW2 = a1.T @ dz2
         db2 = np.sum(dz2, axis=0, keepdims=True)
@@ -78,27 +85,21 @@ def predict_points(points, mean, std, W1, b1, W2, b2):
 
 
 def main():
-    X, X_norm, y, mean, std = generate_gps_datasets(n_per_class=150, seed=42)
+    X, X_norm, y, mean, std = generate_gps_datasets(n_per_class=150, spread_deg=2.5, seed=42)
     W1, b1, W2, b2 = train_numpy_mlp(X_norm, y, hidden_units=12, lr=0.05, epochs=1500, seed=42)
 
-    probs_all, preds_all = predict_points(X, mean, std, W1, b1, W2, b2)
+    _, preds_all = predict_points(X, mean, std, W1, b1, W2, b2)
     acc = np.mean(preds_all == y) * 100.0
-    print(f"Precisión en 300 puntos (150 América / 150 Europa-Asia-África): {acc:.2f}%")
+    print(f"Precisión en 300 puntos (150 CDMX / 150 Brisbane): {acc:.2f}%")
 
-    test_gps = [
-        [19.4326, -99.1332],   # CDMX (América)
-        [37.7600, -122.4000],  # San Francisco (América)
-        [48.8566, 2.3522],     # París (Europa)
-        [35.6762, 139.6503],   # Tokio (Asia)
-        [-26.2041, 28.0473],   # Johannesburgo (África)
-    ]
-    names = ["CDMX", "San Francisco", "París", "Tokio", "Johannesburgo"]
-    test_probs, test_preds = predict_points(test_gps, mean, std, W1, b1, W2, b2)
+    test_coords = [CITIES["CDMX"]["coord"], CITIES["Brisbane"]["coord"]]
+    test_names = ["CDMX", "Brisbane"]
+    test_probs, test_preds = predict_points(test_coords, mean, std, W1, b1, W2, b2)
 
     print("\n--- Predicciones de prueba ---")
-    for name, coord, p, pred in zip(names, test_gps, test_probs, test_preds):
-        clase = "América (0)" if pred[0] == 0 else "Europa/Asia/África (1)"
-        print(f"{name:14s} {coord} -> {clase:22s} (prob clase 1: {p[0]:.3f})")
+    for name, coord, p, pred in zip(test_names, test_coords, test_probs, test_preds):
+        clase = "CDMX - América (0)" if pred[0] == 0 else "Brisbane - Australia (1)"
+        print(f"{name:10s} {coord} -> {clase:25s} (prob clase 1: {p[0]:.3f})")
 
 
 if __name__ == "__main__":

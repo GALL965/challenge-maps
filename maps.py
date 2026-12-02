@@ -2,34 +2,43 @@ import numpy as np
 import pandas as pd
 import streamlit as st
 
-from train_maps_nn import generate_gps_datasets, predict_points, train_numpy_mlp
+from train_maps_nn import CITIES, generate_gps_datasets, predict_points, train_numpy_mlp
 
-st.set_page_config(page_title="Challenge Maps", layout="wide")
-st.title("Challenge Maps — Clasificador GPS en NumPy")
+st.set_page_config(page_title="Challenge Maps — CDMX vs Brisbane", layout="wide")
+st.title("Challenge Maps — CDMX (América) vs Brisbane (Australia)")
 st.caption("Red neuronal desde cero en NumPy + mapa con Streamlit")
 
-X, X_norm, y, mean, std = generate_gps_datasets(n_per_class=150, seed=42)
+X, X_norm, y, mean, std = generate_gps_datasets(n_per_class=150, spread_deg=2.5, seed=42)
 W1, b1, W2, b2 = train_numpy_mlp(X_norm, y, hidden_units=12, lr=0.05, epochs=1500, seed=42)
 
-# Probar un punto personalizado
-st.subheader("Probar coordenada personalizada")
+st.subheader("Probar coordenada personalizada o ciudad base")
+ciudad_sel = st.selectbox("Atajo de ciudad", ["Personalizada", "CDMX", "Brisbane"])
+
+default_lat, default_lon = 19.4326, -99.1332
+if ciudad_sel in CITIES:
+    default_lat, default_lon = CITIES[ciudad_sel]["coord"]
+
 col1, col2 = st.columns(2)
 with col1:
-    lat_in = st.number_input("Latitud", min_value=-90.0, max_value=90.0, value=19.4326, step=0.1)
+    lat_in = st.number_input("Latitud", min_value=-90.0, max_value=90.0, value=float(default_lat), step=0.1)
 with col2:
-    lon_in = st.number_input("Longitud", min_value=-180.0, max_value=180.0, value=-99.1332, step=0.1)
+    lon_in = st.number_input("Longitud", min_value=-180.0, max_value=180.0, value=float(default_lon), step=0.1)
 
 prob_pt, pred_pt = predict_points([[lat_in, lon_in]], mean, std, W1, b1, W2, b2)
-grupo_pt = "América (0)" if pred_pt[0, 0] == 0 else "Europa/Asia/África (1)"
-st.info(f"Punto ({lat_in}, {lon_in}) -> **{grupo_pt}** | Probabilidad clase 1: `{prob_pt[0, 0]:.3f}`")
+grupo_pt = "CDMX — América (0)" if pred_pt[0, 0] == 0 else "Brisbane — Australia (1)"
+st.info(f"Punto ({lat_in:.4f}, {lon_in:.4f}) -> **{grupo_pt}** | Probabilidad clase 1: `{prob_pt[0, 0]:.3f}`")
 
-# Validación con 20 puntos GPS
-st.subheader("Validación con 20 puntos GPS")
+st.subheader("Validación con 20 puntos GPS (10 CDMX / 10 Brisbane)")
 rng_val = np.random.default_rng(123)
-val_pts = np.vstack([
-    np.column_stack([rng_val.uniform(-30, 50, 10), rng_val.uniform(-120, -50, 10)]),
-    np.column_stack([rng_val.uniform(-25, 55, 10), rng_val.uniform(-10, 120, 10)]),
+val_cdmx = np.column_stack([
+    rng_val.normal(CITIES["CDMX"]["coord"][0], 2.5, 10),
+    rng_val.normal(CITIES["CDMX"]["coord"][1], 2.5, 10),
 ])
+val_brisbane = np.column_stack([
+    rng_val.normal(CITIES["Brisbane"]["coord"][0], 2.5, 10),
+    rng_val.normal(CITIES["Brisbane"]["coord"][1], 2.5, 10),
+])
+val_pts = np.vstack([val_cdmx, val_brisbane])
 val_real = np.array([0] * 10 + [1] * 10)
 val_probs, val_preds = predict_points(val_pts, mean, std, W1, b1, W2, b2)
 
@@ -44,7 +53,6 @@ df_val["acierto"] = df_val["real"] == df_val["predicho"]
 st.write(f"Precisión en validación (20 puntos): **{df_val['acierto'].mean() * 100:.1f}%**")
 st.dataframe(df_val, use_container_width=True)
 
-# Mapa general de los 300 puntos
-st.subheader("Mapa de puntos generados (300 puntos)")
+st.subheader("Mapa de puntos generados (150 CDMX + 150 Brisbane)")
 df_map = pd.DataFrame(X, columns=["lat", "lon"])
 st.map(df_map)
