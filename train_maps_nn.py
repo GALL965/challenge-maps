@@ -1,5 +1,11 @@
 import numpy as np
 
+#CITIES = {
+  #  "CDMX": {"coord": [19.4326, -99.1332], "label": 0, "region": "América"},
+ #   "tokyo": {"coord": [], "label": 1, "region": "Asia"},
+#}
+
+
 CITIES = {
     "CDMX": {"coord": [19.4326, -99.1332], "label": 0, "region": "América"},
     "Brisbane": {"coord": [-27.4698, 153.0251], "label": 1, "region": "Australia"},
