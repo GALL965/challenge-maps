@@ -1,10 +1,9 @@
 import numpy as np
 
-#CITIES = {
-  #  "CDMX": {"coord": [19.4326, -99.1332], "label": 0, "region": "América"},
- #   "tokyo": {"coord": [], "label": 1, "region": "Asia"},
-#}
-
+# CITIES = {
+#     "CDMX": {"coord": [19.4326, -99.1332], "label": 0, "region": "América"},
+#     "tokyo": {"coord": [], "label": 1, "region": "Asia"},
+# }
 
 CITIES = {
     "CDMX": {"coord": [19.4326, -99.1332], "label": 0, "region": "América"},
@@ -105,7 +104,12 @@ def main():
     print("\n--- Predicciones de prueba ---")
     for name, coord, p, pred in zip(test_names, test_coords, test_probs, test_preds):
         clase = "CDMX - América (0)" if pred[0] == 0 else "Brisbane - Australia (1)"
-        print(f"{name:10s} {coord} -> {clase:25s} (prob clase 1: {p[0]:.3f})")
+        pct_brisbane = p[0] * 100.0
+        pct_cdmx = (1.0 - p[0]) * 100.0
+        print(
+            f"{name:10s} {coord} -> {clase:25s} | "
+            f"CDMX: {pct_cdmx:6.2f}% | Brisbane: {pct_brisbane:6.2f}%"
+        )
 
 
 if __name__ == "__main__":
